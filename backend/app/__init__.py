@@ -1,0 +1,1 @@
+"""MeterMate FastAPI application package."""
