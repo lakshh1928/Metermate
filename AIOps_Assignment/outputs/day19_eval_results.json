@@ -1,0 +1,62 @@
+[
+  {
+    "scenario": "Normal",
+    "v1_precision": 0.0,
+    "v1_recall": 0.0,
+    "v1_f1": 0.0,
+    "v1_fp": 45,
+    "v1_fn": 0,
+    "v1_ms": 16.79,
+    "v2_precision": 1.0,
+    "v2_recall": 1.0,
+    "v2_f1": 1.0,
+    "v2_fp": 0,
+    "v2_fn": 0,
+    "v2_ms": 17.81
+  },
+  {
+    "scenario": "Abnormal",
+    "v1_precision": 0.471,
+    "v1_recall": 1.0,
+    "v1_f1": 0.64,
+    "v1_fp": 45,
+    "v1_fn": 0,
+    "v1_ms": 12.8,
+    "v2_precision": 1.0,
+    "v2_recall": 0.975,
+    "v2_f1": 0.987,
+    "v2_fp": 0,
+    "v2_fn": 1,
+    "v2_ms": 14.53
+  },
+  {
+    "scenario": "Missing",
+    "v1_precision": 0.482,
+    "v1_recall": 1.0,
+    "v1_f1": 0.65,
+    "v1_fp": 43,
+    "v1_fn": 0,
+    "v1_ms": 13.38,
+    "v2_precision": 1.0,
+    "v2_recall": 0.975,
+    "v2_f1": 0.987,
+    "v2_fp": 0,
+    "v2_fn": 1,
+    "v2_ms": 13.43
+  },
+  {
+    "scenario": "Noisy",
+    "v1_precision": 0.426,
+    "v1_recall": 1.0,
+    "v1_f1": 0.597,
+    "v1_fp": 54,
+    "v1_fn": 0,
+    "v1_ms": 13.24,
+    "v2_precision": 1.0,
+    "v2_recall": 0.975,
+    "v2_f1": 0.987,
+    "v2_fp": 0,
+    "v2_fn": 1,
+    "v2_ms": 12.64
+  }
+]

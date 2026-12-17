@@ -1,0 +1,12 @@
+{
+  "disk_used_pct": 42.6,
+  "services": {
+    "api-gateway": "running",
+    "auth-service": "running",
+    "course-reg-service": "running",
+    "payment-service": "running",
+    "postgres-primary": "running"
+  },
+  "endpoint_latency_ms": 112.4,
+  "endpoint_http_status": 200
+}

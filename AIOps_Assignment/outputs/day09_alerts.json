@@ -1,0 +1,42 @@
+{
+  "naive_raw_alerts": 113,
+  "after_duration_and_dedup": 4,
+  "suppressed_by_inhibition": 1,
+  "final_paged_alerts": 3,
+  "noise_reduction_pct": 97.3,
+  "delivered_alerts": [
+    {
+      "alert_id": "ALT-DB-POOL@2026-12-03 13:21:00",
+      "rule": "ALT-DB-POOL",
+      "service": "postgres-primary",
+      "severity": "CRITICAL",
+      "route": "dba-oncall",
+      "started_at": "2026-12-03 13:21:00",
+      "peak_val": 100.0,
+      "inhibited_by": null,
+      "resolved_at": "2026-12-03 13:46:00"
+    },
+    {
+      "alert_id": "ALT-ERR-5XX@2026-12-03 13:17:00",
+      "rule": "ALT-ERR-5XX",
+      "service": "payment-service",
+      "severity": "CRITICAL",
+      "route": "payments-oncall",
+      "started_at": "2026-12-03 13:17:00",
+      "peak_val": 16.265,
+      "inhibited_by": null,
+      "resolved_at": "2026-12-03 13:46:00"
+    },
+    {
+      "alert_id": "ALT-CPU-HIGH@2026-12-03 13:23:00",
+      "rule": "ALT-CPU-HIGH",
+      "service": "api-gateway",
+      "severity": "WARNING",
+      "route": "infra-ops",
+      "started_at": "2026-12-03 13:23:00",
+      "peak_val": 88.01,
+      "inhibited_by": null,
+      "resolved_at": "2026-12-03 13:46:00"
+    }
+  ]
+}

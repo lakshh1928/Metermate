@@ -1,0 +1,14 @@
+UNIPULSE FLEET HEALTH REPORT — Generated 2026-12-17 10:38:16 UTC
+==========================================================================
+NODE ID            ROLE                   CPU%   MEM%  DISK% STATUS     DETAILS
+--------------------------------------------------------------------------
+unipulse-gw-01     api-gateway            34.2   58.1   42.0 OK         Within baseline
+unipulse-auth-01   auth-service           28.7   51.4   39.5 OK         Within baseline
+unipulse-reg-01    course-reg-service     61.5   72.3   48.2 OK         Within baseline
+unipulse-pay-01    payment-service        44.0   64.8   41.8 OK         Within baseline
+unipulse-db-01     postgres-primary       79.4   86.2   71.5 WARNING    CPU=79.4% (>=70%); MEM=86.2% (>=80%); DISK=71.5% (>=70%)
+unipulse-cache-01  redis-cache            22.1   67.5   33.0 OK         Within baseline
+--------------------------------------------------------------------------
+Summary: Total Valid=6 | OK=5 | WARNING=1 | CRITICAL=0 | Parse Errors=1
+Skipped Records:
+  - Line 8 skipped (unipulse-bad-row): could not convert string to float: 'NOT_A_NUM'

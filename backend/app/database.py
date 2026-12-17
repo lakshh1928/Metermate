@@ -37,6 +37,7 @@ def _create_engine():
     if url.get_backend_name() == "mysql":
         query = dict(url.query)
         tls_option = query.pop("ssl", None)
+        require_tls = os.environ.get("DB_SSL_REQUIRED", "").lower() in {"1", "true", "yes"}
         # The platform DSN expresses Node-style TLS as {"rejectUnauthorized":true}.
         # PyMySQL accepts an SSLContext; use the system trust store and verify the
         # certificate/hostname rather than forwarding that driver-specific option.
@@ -47,7 +48,9 @@ def _create_engine():
                 tls_config = {"rejectUnauthorized": True}
             if tls_config.get("rejectUnauthorized", True) is False:
                 raise RuntimeError("MeterMate requires verified TLS for the managed database.")
-        options["connect_args"] = {"ssl": ssl.create_default_context()}
+            require_tls = True
+        if require_tls:
+            options["connect_args"] = {"ssl": ssl.create_default_context()}
         options.update({"pool_size": 5, "max_overflow": 2, "pool_timeout": 30})
         url = url.set(query=query)
     elif url.get_backend_name() == "sqlite":
