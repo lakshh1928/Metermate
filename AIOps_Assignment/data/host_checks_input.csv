@@ -1,8 +1,0 @@
-node_id,role,cpu_pct,mem_pct,disk_pct,load_1m,active_procs,open_fds
-unipulse-gw-01,api-gateway,34.2,58.1,42.0,1.12,118,1042
-unipulse-auth-01,auth-service,28.7,51.4,39.5,0.84,96,784
-unipulse-reg-01,course-reg-service,61.5,72.3,48.2,2.45,142,1620
-unipulse-pay-01,payment-service,44.0,64.8,41.8,1.38,109,930
-unipulse-db-01,postgres-primary,79.4,86.2,71.5,4.18,214,3410
-unipulse-cache-01,redis-cache,22.1,67.5,33.0,0.62,64,512
-unipulse-bad-row,invalid-node,NOT_A_NUM,55.0,40.0,0.50,45,300
