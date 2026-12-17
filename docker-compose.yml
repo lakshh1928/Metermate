@@ -1,0 +1,37 @@
+services:
+  nginx:
+    build: .
+    container_name: nginx
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - metermate
+
+  backend:
+    build: ./backend
+    container_name: backend
+    env_file: .env
+    depends_on: 
+      - db
+    networks:
+      - metermate
+
+  db:
+    image: mysql:8.0-debian
+    container_name: db
+    env_file: .env
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - metermate
+
+  
+
+networks:
+  metermate:
+    driver: bridge 
+
+volumes:
+  mysql_data:

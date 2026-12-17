@@ -1,3 +1,4 @@
+cryptography
 fastapi==0.165.2
 SQLAlchemy==2.1.10
 PyMySQL==1.2.4
