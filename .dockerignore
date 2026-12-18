@@ -1,4 +1,8 @@
+.git
+.env
+.env.*
+node_modules
+dist
 tests
 Dockerfile
 docker-compose.yml
-
