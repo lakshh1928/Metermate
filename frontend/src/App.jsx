@@ -99,12 +99,14 @@ function BillForm({ tenants, rate, preferredTenantId, onSave, onCancel, busy }) 
   const [previous, setPrevious] = useState(Number(selectedTenant?.lastReading ?? selectedTenant?.startReading ?? 0));
   const [present, setPresent] = useState(Number(selectedTenant?.lastReading ?? selectedTenant?.startReading ?? 0));
   const [due, setDue] = useState(Number(selectedTenant?.outstandingDue || 0));
+  const [extraCharge, setExtraCharge] = useState(0);
+  const [extraChargeNote, setExtraChargeNote] = useState("");
   const [date, setDate] = useState(localISODate());
   const [error, setError] = useState("");
   const calculation = useMemo(() => {
-    try { return { value: calculateBill({ previous, current: present, rate, due }), error: "" }; }
+    try { return { value: calculateBill({ previous, current: present, rate, due, extra: extraCharge }), error: "" }; }
     catch (exception) { return { value: null, error: exception.message }; }
-  }, [previous, present, rate, due]);
+  }, [previous, present, rate, due, extraCharge]);
   const chooseTenant = (value) => {
     setTenantId(value);
     const item = tenants.find((tenant) => tenant.id === value);
@@ -115,28 +117,39 @@ function BillForm({ tenants, rate, preferredTenantId, onSave, onCancel, busy }) 
     event.preventDefault();
     if (!calculation.value) { setError(calculation.error); return; }
     setError("");
-    await onSave({ tenantId, date, previous, present, due });
+    await onSave({ tenantId, date, previous, present, due, extraCharge: Number(extraCharge || 0), extraChargeNote: extraChargeNote.trim() });
   };
   return <form onSubmit={submit}>
     <div className="field"><label htmlFor="bill-tenant">Tenant</label><select id="bill-tenant" value={tenantId} onChange={(event) => chooseTenant(event.target.value)} required>{tenants.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} · {tenant.propertyName || "Property"}</option>)}</select></div>
     <div className="field-grid"><div className="field"><label htmlFor="bill-date">Bill date</label><input id="bill-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div><div className="field"><label htmlFor="bill-rate">Price per unit</label><input id="bill-rate" type="text" value={`${money(rate)} / unit`} disabled /><span className="field-help">Change the rate in Settings.</span></div></div>
     <div className="field-grid"><div className="field"><label htmlFor="bill-previous">Previous meter reading</label><input id="bill-previous" type="number" min="0" step="0.01" value={previous} onChange={(event) => setPrevious(event.target.value)} required /></div><div className="field"><label htmlFor="bill-present">Present meter reading</label><input id="bill-present" type="number" min="0" step="0.01" value={present} onChange={(event) => setPresent(event.target.value)} required /></div></div>
-    <div className="field"><label htmlFor="bill-due">Previous due amount <span className="optional">(optional)</span></label><input id="bill-due" type="number" min="0" step="0.01" value={due} onChange={(event) => setDue(event.target.value)} /><span className="field-help">The saved unpaid balance is prefilled; edit it if needed.</span></div>
-    <div className={`bill-live${calculation.error ? " invalid" : ""}`}><div><span>Estimated usage charge</span><small>{calculation.value ? `${number(calculation.value.units)} units × ${money(rate)} / unit` : calculation.error}</small></div><div className="bill-live-total"><strong>{money(calculation.value?.total ?? due)}</strong><small>Including previous due</small></div></div>
+    <div className="field-grid"><div className="field"><label htmlFor="bill-due">Previous due <span className="optional">(optional)</span></label><input id="bill-due" type="number" min="0" step="0.01" value={due} onChange={(event) => setDue(event.target.value)} /><span className="field-help">Prefilled from saved balance.</span></div><div className="field"><label htmlFor="bill-extra">Add-on / penalty <span className="optional">(optional)</span></label><input id="bill-extra" type="number" min="0" step="0.01" value={extraCharge} onChange={(event) => setExtraCharge(event.target.value)} /><span className="field-help">Late fee or extra charge.</span></div></div>
+    <div className="field"><label htmlFor="bill-extra-note">Add-on reason <span className="optional">(optional)</span></label><input id="bill-extra-note" type="text" maxLength="120" placeholder="e.g. Late payment penalty, water motor fee" value={extraChargeNote} onChange={(event) => setExtraChargeNote(event.target.value)} /></div>
+    <div className={`bill-live${calculation.error ? " invalid" : ""}`}><div><span>Estimated usage charge</span><small>{calculation.value ? `${number(calculation.value.units)} units × ${money(rate)} / unit` : calculation.error}</small></div><div className="bill-live-total"><strong>{money(calculation.value?.total ?? Number(due || 0) + Number(extraCharge || 0))}</strong><small>Total payable</small></div></div>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
     <div className="form-actions"><Button type="button" onClick={onCancel}>Cancel</Button><Button type="submit" variant="primary" disabled={busy || !calculation.value}>{busy ? "Saving…" : "Save & preview bill"}</Button></div>
   </form>;
 }
 
 function BillPreview({ bill, onExport, busy }) {
+  const extraCharge = Number(bill.extraCharge || 0);
+  const previousDue = Number(bill.previousDue || 0);
   return <>
-    <article className="bill-paper">
-      <div className="bill-paper-head"><div><div className="bill-brand">meter<span>mate</span></div><div className="bill-brand-note">ELECTRICITY BILL</div></div><div className="bill-number"><small>BILL REFERENCE</small><strong>MM-{String(bill.id).slice(-8).toUpperCase()}</strong></div></div>
-      <div className="bill-title-row"><div><h3>Electricity statement</h3><p>{bill.propertyName}{bill.unit ? ` · ${bill.unit}` : ""}</p></div><div className="bill-tenant"><small>BILL TO</small><strong>{bill.tenantName}</strong></div></div>
-      <div className="bill-reading-grid"><div className="bill-reading"><span>Bill date</span><strong>{formatDate(bill.date)}</strong></div><div className="bill-reading"><span>Present reading</span><strong>{number(bill.present)} <small>units</small></strong></div><div className="bill-reading"><span>Previous reading</span><strong>{number(bill.previous)} <small>units</small></strong></div></div>
-      <table className="bill-lines"><thead><tr><th>Charge details</th><th>Calculation</th><th>Amount</th></tr></thead><tbody><tr><td>Electricity consumed</td><td>{number(bill.units)} units × {money(bill.rate)} / unit</td><td>{money(bill.energyCharge)}</td></tr><tr><td>Previous due</td><td>Outstanding balance</td><td>{money(bill.previousDue)}</td></tr></tbody></table>
-      <div className="bill-total-box"><div className="bill-total-row"><span>Total units consumed</span><strong>{number(bill.units)} units</strong></div><div className="bill-total-row total"><span>Total payable</span><strong>{money(bill.total)}</strong></div></div>
-      <div className="bill-note">{bill.status === "Paid" ? "Payment recorded. Thank you." : "Please pay the total payable amount. Contact your landlord if you have a question about this reading."} · Generated with MeterMate.</div>
+    <article className="bill-paper bill-slip">
+      <div className="bill-paper-head"><div><div className="bill-brand">meter<span>mate</span></div><div className="bill-brand-note">BILL #MM-{String(bill.id).slice(-6).toUpperCase()}</div></div><StatusBadge status={bill.status} /></div>
+      <div className="bill-title-row"><div><small className="bill-kicker">SHOP / TENANT</small><h3>{bill.tenantName}</h3><p>{bill.propertyName}{bill.unit ? ` · ${bill.unit}` : ""}</p></div><div className="bill-tenant"><small>DATE</small><strong>{formatDate(bill.date)}</strong></div></div>
+      <div className="bill-math-box">
+        <div className="bill-math-row"><span>Latest reading</span><strong>{number(bill.present)} units</strong></div>
+        <div className="bill-math-row"><span>− Previous reading</span><strong>{number(bill.previous)} units</strong></div>
+        <div className="bill-math-row bill-math-result"><span>Units used</span><strong>{number(bill.units)} units</strong></div>
+      </div>
+      <div className="bill-calc-list">
+        <div className="bill-calc-row"><div><strong>Electricity charge</strong><small>{number(bill.units)} units × {money(bill.rate)} / unit</small></div><span>{money(bill.energyCharge)}</span></div>
+        {previousDue > 0 ? <div className="bill-calc-row"><div><strong>+ Previous due</strong><small>Pending unpaid balance</small></div><span>{money(previousDue)}</span></div> : null}
+        {extraCharge > 0 ? <div className="bill-calc-row"><div><strong>+ Add-on charge</strong><small>{bill.extraChargeNote || "Penalty / extra charge"}</small></div><span>{money(extraCharge)}</span></div> : null}
+      </div>
+      <div className="bill-total-banner"><span>Total Amount</span><strong>{money(bill.total)}</strong></div>
+      <div className="bill-note">{bill.status === "Paid" ? "Payment recorded. Thank you." : "Please pay the total amount shown above."} · Generated with MeterMate.</div>
     </article>
     <div className="preview-actions"><Button size="sm" disabled={busy} onClick={() => onExport("png")}><Download size={14} />Download image</Button><Button size="sm" variant="primary" disabled={busy} onClick={() => onExport("pdf")}><Download size={14} />Download PDF</Button></div>
   </>;
@@ -335,7 +348,7 @@ export default function App() {
     </aside>
     <div className="main-area">
       <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><ChevronRight size={13} /><strong>{pageTitle}</strong></div><div className="topbar-right"><span className="today-label">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</span><button className="theme-toggle" type="button" onClick={() => setTheme((value) => value === "light" ? "dark" : "light")} aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`} title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}>{theme === "light" ? <Moon size={16} /> : <Sun size={16} />}<span>{theme === "light" ? "Night" : "Day"}</span></button><span className="topbar-avatar" aria-label="MeterMate workspace">M</span></div></header>
-      <main className="page-content" tabIndex={-1}>{content}</main>
+      <main className="page-content" key={`${page}-${activePropertyId || ""}`} tabIndex={-1}>{content}</main>
       <footer className="page-footer"><span>MeterMate · {new Date().getFullYear()}</span><span>Simple bills. Clear numbers.</span></footer>
     </div>
     {modal?.type === "property" ? <Modal title={modal.property ? "Edit property" : "Add a property"} description="Keep the property name, address and meter label together." onClose={() => setModal(null)}><PropertyForm property={modal.property} busy={busy} onSave={saveProperty} onDelete={() => modal.property && removeProperty(modal.property)} onCancel={() => setModal(null)} /></Modal> : null}

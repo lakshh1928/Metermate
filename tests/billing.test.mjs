@@ -5,13 +5,16 @@ import { api } from "../frontend/src/api.js";
 
 test("calculates used units and the charge at the default ₹13 rate", () => {
   assert.deepEqual(calculateBill({ previous: 230, current: 310, rate: 13 }), {
-    units: 80, energyCharge: 1040, previousDue: 0, total: 1040, rate: 13,
+    units: 80, energyCharge: 1040, previousDue: 0, extraCharge: 0, total: 1040, rate: 13,
   });
 });
 
-test("adds a previous due to the current electricity charge", () => {
+test("adds a previous due and extra add-on charge to the electricity charge", () => {
   assert.deepEqual(calculateBill({ previous: 50, current: 75, rate: 13, due: 125 }), {
-    units: 25, energyCharge: 325, previousDue: 125, total: 450, rate: 13,
+    units: 25, energyCharge: 325, previousDue: 125, extraCharge: 0, total: 450, rate: 13,
+  });
+  assert.deepEqual(calculateBill({ previous: 50, current: 75, rate: 13, due: 125, extra: 50 }), {
+    units: 25, energyCharge: 325, previousDue: 125, extraCharge: 50, total: 500, rate: 13,
   });
 });
 

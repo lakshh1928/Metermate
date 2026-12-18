@@ -43,6 +43,8 @@ class BillInput(InputModel):
     previous: Amount
     present: Amount
     due: Amount = Decimal("0")
+    extra_charge: Amount = Field(default=Decimal("0"), alias="extraCharge")
+    extra_charge_note: str = Field(default="", alias="extraChargeNote", max_length=120)
 
 
 class BackupProperty(InputModel):
@@ -80,6 +82,8 @@ class BackupBill(InputModel):
     units: Amount
     energy_charge: Money = Field(alias="energyCharge")
     previous_due: Amount = Field(alias="previousDue")
+    extra_charge: Amount = Field(default=Decimal("0"), alias="extraCharge")
+    extra_charge_note: str = Field(default="", alias="extraChargeNote", max_length=120)
     total: Money
     status: Literal["Outstanding", "Paid", "Carried forward"]
     created_at: datetime | None = Field(default=None, alias="createdAt")
@@ -90,7 +94,7 @@ class BackupBill(InputModel):
             raise ValueError("A bill's present reading cannot be lower than its previous reading.")
         expected_units = self.present - self.previous
         expected_charge = cents(expected_units * self.rate)
-        expected_total = cents(expected_charge + self.previous_due)
+        expected_total = cents(expected_charge + self.previous_due + self.extra_charge)
         if self.units != expected_units or self.energy_charge != expected_charge or self.total != expected_total:
             raise ValueError("A backup bill's units, electricity charge, or total does not match its readings and dues.")
         return self

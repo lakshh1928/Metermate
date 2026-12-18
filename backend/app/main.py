@@ -78,6 +78,7 @@ def bill_json(item: Bill) -> dict:
         "previous": to_float(item.previous), "present": to_float(item.present),
         "rate": to_float(item.rate), "units": to_float(item.units),
         "energyCharge": to_float(item.energy_charge), "previousDue": to_float(item.previous_due),
+        "extraCharge": to_float(item.extra_charge), "extraChargeNote": item.extra_charge_note,
         "total": to_float(item.total), "status": item.status, "createdAt": iso_datetime(item.created_at),
     }
 
@@ -222,7 +223,8 @@ def create_bill(payload: BillInput, db: Session = Depends(get_db)):
     units = q2(payload.present - payload.previous)
     energy_charge = q2(units * Decimal(setting.rate))
     previous_due = q2(payload.due)
-    total = q2(energy_charge + previous_due)
+    extra_charge = q2(payload.extra_charge)
+    total = q2(energy_charge + previous_due + extra_charge)
     previous_bills = db.scalars(select(Bill).where(Bill.tenant_id == tenant.id, Bill.status == "Outstanding")).all()
     for earlier in previous_bills:
         earlier.status = "Carried forward"
@@ -231,7 +233,8 @@ def create_bill(payload: BillInput, db: Session = Depends(get_db)):
         tenant_name=tenant.name, property_id=property_item.id, property_id_snapshot=property_item.id,
         property_name=property_item.name, unit=tenant.unit, bill_date=payload.date,
         previous=q2(payload.previous), present=q2(payload.present), rate=q2(Decimal(setting.rate)),
-        units=units, energy_charge=energy_charge, previous_due=previous_due, total=total,
+        units=units, energy_charge=energy_charge, previous_due=previous_due,
+        extra_charge=extra_charge, extra_charge_note=payload.extra_charge_note, total=total,
         status="Outstanding", created_at=utc_now_naive(),
     )
     tenant.last_reading = q2(payload.present)
@@ -315,7 +318,8 @@ def import_backup(payload: BackupImportInput, db: Session = Depends(get_db)):
             tenant_name=record.tenant_name, property_id=linked_property, property_id_snapshot=record.property_id,
             property_name=record.property_name, unit=record.unit, bill_date=record.date,
             previous=record.previous, present=record.present, rate=record.rate, units=record.units,
-            energy_charge=record.energy_charge, previous_due=record.previous_due, total=record.total,
+            energy_charge=record.energy_charge, previous_due=record.previous_due,
+            extra_charge=record.extra_charge, extra_charge_note=record.extra_charge_note, total=record.total,
             status=record.status, created_at=record.created_at.replace(tzinfo=None) if record.created_at else utc_now_naive(),
         ))
         imported["billsImported"] += 1

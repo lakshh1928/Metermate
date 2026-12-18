@@ -43,15 +43,17 @@ def test_billing_rounding_due_carry_forward_and_settlement():
     assert first["previousDue"] == 125.0
     assert first["total"] == 1165.0
 
-    second_response = client.post("/api/bills", json={"tenantId": tenant["id"], "date": "2026-12-06", "previous": 310, "present": 311.25, "due": 1165})
+    second_response = client.post("/api/bills", json={"tenantId": tenant["id"], "date": "2026-12-06", "previous": 310, "present": 311.25, "due": 1165, "extraCharge": 50, "extraChargeNote": "Late fee"})
     second = second_response.json()
     assert second_response.status_code == 201
     assert second["units"] == 1.25
     assert second["energyCharge"] == 16.25
-    assert second["total"] == 1181.25
+    assert second["extraCharge"] == 50.0
+    assert second["extraChargeNote"] == "Late fee"
+    assert second["total"] == 1231.25
     snapshot = client.get("/api/bootstrap").json()
     assert snapshot["tenants"][0]["lastReading"] == 311.25
-    assert snapshot["tenants"][0]["outstandingDue"] == 1181.25
+    assert snapshot["tenants"][0]["outstandingDue"] == 1231.25
     assert next(item for item in snapshot["bills"] if item["id"] == first["id"])["status"] == "Carried forward"
 
     settled = client.post(f"/api/bills/{second['id']}/settle")

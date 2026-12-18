@@ -57,6 +57,8 @@ class Bill(Base):
     units: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     energy_charge: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     previous_due: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    extra_charge: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False, default=Decimal("0.00"))
+    extra_charge_note: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     total: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="Outstanding")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utc_now_naive)

@@ -13,86 +13,195 @@ function roundedRect(context, x, y, width, height, radius, fill, stroke) {
   if (stroke) { context.strokeStyle = stroke; context.stroke(); }
 }
 
+function fitText(context, text, maxWidth, startSize, weight = "700") {
+  let size = startSize;
+  while (size > 18) {
+    context.font = `${weight} ${size}px "DM Sans", Arial, sans-serif`;
+    if (context.measureText(text).width <= maxWidth) return size;
+    size -= 2;
+  }
+  return size;
+}
+
 function billCanvas(bill) {
+  const extraCharge = Number(bill.extraCharge || 0);
+  const previousDue = Number(bill.previousDue || 0);
+  const hasExtra = extraCharge > 0;
+  const hasDue = previousDue > 0;
+  const extraRows = (hasDue ? 1 : 0) + (hasExtra ? 1 : 0);
+
+  const width = 960;
+  const height = 1040 + extraRows * 84;
   const canvas = document.createElement("canvas");
-  canvas.width = 1240;
-  canvas.height = 1754;
-  const context = canvas.getContext("2d");
-  context.fillStyle = "#f5f5f1";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  roundedRect(context, 55, 55, 1130, 1644, 26, "#fff", "#e7e7e0");
-  context.fillStyle = "#e45042";
-  context.fillRect(55, 55, 1130, 11);
-  const left = 118;
-  const right = 1120;
-  context.fillStyle = "#e45042";
-  roundedRect(context, left, 115, 58, 58, 15, "#e45042");
-  context.fillStyle = "#fff";
-  context.beginPath();
-  context.moveTo(151, 125); context.lineTo(133, 151); context.lineTo(145, 151);
-  context.lineTo(141, 164); context.lineTo(159, 139); context.lineTo(147, 139);
-  context.closePath(); context.fill();
-  context.fillStyle = "#22231f";
-  context.font = "800 39px Arial, sans-serif";
-  context.fillText("metermate", 193, 153);
-  context.fillStyle = "#92938c";
-  context.font = "600 15px Arial, sans-serif";
-  context.fillText("PROPERTY UTILITIES", 194, 177);
-  context.textAlign = "right";
-  context.font = "700 13px Arial, sans-serif";
-  context.fillText("BILL REFERENCE", right, 131);
-  context.fillStyle = "#2a2b26";
-  context.font = "700 20px Arial, sans-serif";
-  context.fillText(`MM-${String(bill.id).slice(-8).toUpperCase()}`, right, 160);
-  context.textAlign = "left";
-  context.strokeStyle = "#e9e9e3";
-  context.beginPath(); context.moveTo(left, 207); context.lineTo(right, 207); context.stroke();
-  context.fillStyle = "#e45042";
-  context.font = "700 14px Arial, sans-serif";
-  context.fillText("ELECTRICITY BILL", left, 260);
-  context.fillStyle = "#20211d";
-  context.font = "800 35px Arial, sans-serif";
-  context.fillText("Electricity statement", left, 309);
-  context.fillStyle = "#85867e";
-  context.font = "400 18px Arial, sans-serif";
-  context.fillText(`${bill.propertyName}${bill.unit ? ` · ${bill.unit}` : ""}`, left, 345);
-  context.textAlign = "right";
-  context.fillStyle = "#999a92";
-  context.font = "700 13px Arial, sans-serif";
-  context.fillText("BILL TO", right, 277);
-  context.fillStyle = "#262722";
-  context.font = "700 21px Arial, sans-serif";
-  context.fillText(bill.tenantName, right, 310);
-  context.textAlign = "left";
-  const boxY = 396;
-  const boxW = (right - left - 24) / 3;
-  const readings = [["BILL DATE", dateLabel(bill.date)], ["PRESENT READING", `${number(bill.present)} units`], ["PREVIOUS READING", `${number(bill.previous)} units`]];
-  readings.forEach(([label, value], index) => {
-    const x = left + index * (boxW + 12);
-    roundedRect(context, x, boxY, boxW, 105, 10, "#f7f7f3");
-    context.fillStyle = "#85867e"; context.font = "700 13px Arial, sans-serif"; context.fillText(label, x + 16, boxY + 34);
-    context.fillStyle = "#262722"; context.font = "700 22px Arial, sans-serif"; context.fillText(value, x + 16, boxY + 72);
-  });
-  context.fillStyle = "#888980"; context.font = "700 13px Arial, sans-serif"; context.fillText("CHARGE DETAILS", left + 8, 572);
-  context.textAlign = "right"; context.fillText("CALCULATION", 895, 572); context.fillText("AMOUNT", right - 8, 572); context.textAlign = "left";
-  context.fillStyle = "#fbfbf9"; context.fillRect(left, 594, right - left, 58);
-  context.fillStyle = "#33342e"; context.font = "600 17px Arial, sans-serif"; context.fillText("Electricity consumed", left + 14, 629);
-  context.textAlign = "right"; context.fillText(`${number(bill.units)} units × ${money(bill.rate)} / unit`, 895, 629);
-  context.font = "700 17px Arial, sans-serif"; context.fillText(money(bill.energyCharge), right - 14, 629); context.textAlign = "left";
-  context.strokeStyle = "#ededeb"; context.beginPath(); context.moveTo(left, 653); context.lineTo(right, 653); context.stroke();
-  context.fillStyle = "#33342e"; context.font = "500 17px Arial, sans-serif"; context.fillText("Previous due", left + 14, 697);
-  context.textAlign = "right"; context.fillStyle = "#66675f"; context.font = "500 16px Arial, sans-serif"; context.fillText("Outstanding balance", 895, 697);
-  context.fillStyle = "#33342e"; context.font = "600 17px Arial, sans-serif"; context.fillText(money(bill.previousDue), right - 14, 697); context.textAlign = "left";
-  context.strokeStyle = "#deded7"; context.beginPath(); context.moveTo(left, 733); context.lineTo(right, 733); context.stroke();
-  context.fillStyle = "#85867e"; context.font = "500 16px Arial, sans-serif"; context.fillText("TOTAL UNITS CONSUMED", left, 786);
-  context.textAlign = "right"; context.fillStyle = "#33342e"; context.font = "700 19px Arial, sans-serif"; context.fillText(`${number(bill.units)} units`, right, 786); context.textAlign = "left";
-  roundedRect(context, 660, 827, right - 660, 110, 12, "#1d1e1a");
-  context.fillStyle = "#bfc0b8"; context.font = "500 16px Arial, sans-serif"; context.fillText("TOTAL PAYABLE", 691, 871);
-  context.fillStyle = "#fff"; context.font = "800 34px Arial, sans-serif"; context.textAlign = "right"; context.fillText(money(bill.total), right - 27, 898); context.textAlign = "left";
-  context.strokeStyle = "#e8e8e2"; context.setLineDash([7, 6]); context.beginPath(); context.moveTo(left, 1001); context.lineTo(right, 1001); context.stroke(); context.setLineDash([]);
-  context.fillStyle = "#262722"; context.font = "700 19px Arial, sans-serif"; context.fillText(bill.status === "Paid" ? "Payment recorded" : "Thanks for taking care of this bill.", left, 1050);
-  context.fillStyle = "#85867e"; context.font = "400 15px Arial, sans-serif"; context.fillText("Questions about the reading? Please contact your landlord.", left, 1081);
-  context.fillStyle = "#999a92"; context.font = "400 13px Arial, sans-serif"; context.fillText("Generated with MeterMate · Simple bills. Clear numbers.", left, 1628);
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#f2f2ec";
+  ctx.fillRect(0, 0, width, height);
+
+  const cardX = 36;
+  const cardY = 36;
+  const cardW = width - 72;
+  const cardH = height - 72;
+  roundedRect(ctx, cardX, cardY, cardW, cardH, 28, "#ffffff", "#e3e3da");
+
+  ctx.fillStyle = "#e45042";
+  ctx.beginPath();
+  ctx.roundRect(cardX, cardY, cardW, 14, [28, 28, 0, 0]);
+  ctx.fill();
+
+  const left = 84;
+  const right = width - 84;
+
+  // Brand + Bill Ref row
+  roundedRect(ctx, left, 84, 54, 54, 14, "#e45042");
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.moveTo(left + 31, 95); ctx.lineTo(left + 15, 117); ctx.lineTo(left + 26, 117);
+  ctx.lineTo(left + 22, 130); ctx.lineTo(left + 39, 108); ctx.lineTo(left + 28, 108);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#1d1e1a";
+  ctx.font = '800 34px "Manrope", Arial, sans-serif';
+  ctx.fillText("metermate", left + 70, 120);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#7c7d75";
+  ctx.font = '700 16px "DM Sans", Arial, sans-serif';
+  ctx.fillText(`BILL #MM-${String(bill.id).slice(-6).toUpperCase()}`, right, 104);
+  const statusColor = bill.status === "Paid" ? "#2d7a5f" : "#b26a11";
+  ctx.fillStyle = statusColor;
+  ctx.font = '800 18px "DM Sans", Arial, sans-serif';
+  ctx.fillText(String(bill.status || "Outstanding").toUpperCase(), right, 132);
+  ctx.textAlign = "left";
+
+  ctx.strokeStyle = "#e9e9e1";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(left, 162); ctx.lineTo(right, 162); ctx.stroke();
+
+  // Shop / Tenant Name + Date row (matching sketch header)
+  ctx.fillStyle = "#7c7d75";
+  ctx.font = '700 16px "DM Sans", Arial, sans-serif';
+  ctx.fillText("SHOP / TENANT", left, 206);
+  ctx.textAlign = "right";
+  ctx.fillText("DATE", right, 206);
+  ctx.textAlign = "left";
+
+  const tenantSize = fitText(ctx, bill.tenantName, 500, 38, "800");
+  ctx.fillStyle = "#1d1e1a";
+  ctx.font = `800 ${tenantSize}px "Manrope", Arial, sans-serif`;
+  ctx.fillText(bill.tenantName, left, 250);
+
+  ctx.textAlign = "right";
+  ctx.font = '700 30px "Manrope", Arial, sans-serif';
+  ctx.fillText(dateLabel(bill.date), right, 248);
+  ctx.textAlign = "left";
+
+  ctx.fillStyle = "#6c6d65";
+  ctx.font = '500 21px "DM Sans", Arial, sans-serif';
+  ctx.fillText(`${bill.propertyName}${bill.unit ? ` · ${bill.unit}` : ""}`, left, 286);
+
+  // Latest - Previous = Unit left box (matching sketch subtraction block)
+  const meterY = 324;
+  roundedRect(ctx, left, meterY, right - left, 224, 18, "#f7f7f2", "#e5e5dc");
+
+  ctx.fillStyle = "#5f6058";
+  ctx.font = '600 24px "DM Sans", Arial, sans-serif';
+  ctx.fillText("Latest reading", left + 28, meterY + 56);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#1d1e1a";
+  ctx.font = '700 28px "Manrope", Arial, sans-serif';
+  ctx.fillText(`${number(bill.present)} units`, right - 28, meterY + 56);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#5f6058";
+  ctx.font = '600 24px "DM Sans", Arial, sans-serif';
+  ctx.fillText("− Previous reading", left + 28, meterY + 110);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#1d1e1a";
+  ctx.font = '700 28px "Manrope", Arial, sans-serif';
+  ctx.fillText(`${number(bill.previous)} units`, right - 28, meterY + 110);
+
+  ctx.strokeStyle = "#d4d4ca";
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(left + 28, meterY + 138); ctx.lineTo(right - 28, meterY + 138); ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#e45042";
+  ctx.font = '800 26px "Manrope", Arial, sans-serif';
+  ctx.fillText("Units used", left + 28, meterY + 190);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#1d1e1a";
+  ctx.font = '800 34px "Manrope", Arial, sans-serif';
+  ctx.fillText(`${number(bill.units)} units`, right - 28, meterY + 190);
+  ctx.textAlign = "left";
+
+  // Calculation rows: Unit left * rate + Add-on / Previous due
+  let rowY = meterY + 284;
+  ctx.fillStyle = "#7c7d75";
+  ctx.font = '700 16px "DM Sans", Arial, sans-serif';
+  ctx.fillText("BILL CALCULATION", left, rowY - 22);
+
+  const drawChargeRow = (title, sub, amount) => {
+    ctx.fillStyle = "#1d1e1a";
+    ctx.font = '600 25px "DM Sans", Arial, sans-serif';
+    ctx.fillText(title, left, rowY + 28);
+    if (sub) {
+      ctx.fillStyle = "#6c6d65";
+      ctx.font = '500 19px "DM Sans", Arial, sans-serif';
+      ctx.fillText(sub, left, rowY + 56);
+    }
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#1d1e1a";
+    ctx.font = '700 28px "Manrope", Arial, sans-serif';
+    ctx.fillText(money(amount), right, rowY + 34);
+    ctx.textAlign = "left";
+    rowY += 84;
+    ctx.strokeStyle = "#ecece4";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(left, rowY - 12); ctx.lineTo(right, rowY - 12); ctx.stroke();
+  };
+
+  drawChargeRow(
+    "Electricity charge",
+    `${number(bill.units)} units × ${money(bill.rate)} / unit`,
+    bill.energyCharge
+  );
+
+  if (hasDue) {
+    drawChargeRow("+ Previous due", "Pending unpaid balance", previousDue);
+  }
+
+  if (hasExtra) {
+    drawChargeRow(
+      "+ Add-on charge",
+      bill.extraChargeNote ? bill.extraChargeNote : "Penalty / extra charge",
+      extraCharge
+    );
+  }
+
+  // Total Amount box
+  const totalY = rowY + 24;
+  roundedRect(ctx, left, totalY, right - left, 130, 20, "#1d1e1a");
+  ctx.fillStyle = "#b8b9b0";
+  ctx.font = '700 20px "DM Sans", Arial, sans-serif';
+  ctx.fillText("TOTAL AMOUNT", left + 30, totalY + 54);
+  ctx.fillStyle = "#8d8e86";
+  ctx.font = '500 18px "DM Sans", Arial, sans-serif';
+  ctx.fillText(bill.status === "Paid" ? "Paid in full" : "Payable amount", left + 30, totalY + 90);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = '800 48px "Manrope", Arial, sans-serif';
+  ctx.fillText(money(bill.total), right - 30, totalY + 84);
+  ctx.textAlign = "left";
+
+  ctx.fillStyle = "#85867e";
+  ctx.font = '500 18px "DM Sans", Arial, sans-serif';
+  ctx.fillText("Generated with MeterMate · Simple bills. Clear numbers.", left, height - 72);
+
   return canvas;
 }
 
@@ -104,7 +213,9 @@ function downloadBlob(blob, name) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
-function pdfFromJpeg(jpeg) {
+function pdfFromJpeg(jpeg, imgWidth, imgHeight) {
+  const pdfW = 595;
+  const pdfH = Math.round((imgHeight / imgWidth) * pdfW);
   const encoder = new TextEncoder();
   const chunks = [];
   let length = 0;
@@ -117,11 +228,11 @@ function pdfFromJpeg(jpeg) {
   const object = (id, content) => { offsets[id] = length; add(`${id} 0 obj\n`); add(content); add("\nendobj\n"); };
   object(1, "<< /Type /Catalog /Pages 2 0 R >>");
   object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-  object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>");
+  object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pdfW} ${pdfH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
   offsets[4] = length;
-  add(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width 1240 /Height 1754 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
+  add(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgWidth} /Height ${imgHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`);
   add(jpeg); add("\nendstream\nendobj\n");
-  const stream = "q\n595 0 0 842 0 0 cm\n/Im0 Do\nQ\n";
+  const stream = `q\n${pdfW} 0 0 ${pdfH} 0 0 cm\n/Im0 Do\nQ\n`;
   object(5, `<< /Length ${encoder.encode(stream).length} >>\nstream\n${stream}endstream`);
   const xref = length; add("xref\n0 6\n0000000000 65535 f \n");
   for (let index = 1; index <= 5; index += 1) add(`${String(offsets[index]).padStart(10, "0")} 00000 n \n`);
@@ -146,7 +257,7 @@ export function exportBill(bill, format) {
       const binary = atob(base64);
       const bytes = new Uint8Array(binary.length);
       for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-      downloadBlob(pdfFromJpeg(bytes), `${name}.pdf`); resolve();
+      downloadBlob(pdfFromJpeg(bytes, canvas.width, canvas.height), `${name}.pdf`); resolve();
     } catch (error) { reject(error); }
   }, "image/jpeg", 0.92));
 }
