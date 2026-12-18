@@ -47,6 +47,15 @@ class BillInput(InputModel):
     extra_charge_note: str = Field(default="", alias="extraChargeNote", max_length=120)
 
 
+class BillUpdateInput(InputModel):
+    date: date
+    previous: Amount
+    present: Amount
+    due: Amount = Decimal("0")
+    extra_charge: Amount = Field(default=Decimal("0"), alias="extraCharge")
+    extra_charge_note: str = Field(default="", alias="extraChargeNote", max_length=120)
+
+
 class BackupProperty(InputModel):
     id: str = Field(min_length=1, max_length=80)
     name: str = Field(min_length=1, max_length=70)

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from .database import engine, get_db
 from .models import Bill, Property, Tenant, WorkspaceSetting, utc_now_naive
-from .schemas import BackupImportInput, BillInput, PropertyInput, RateInput, TenantInput
+from .schemas import BackupImportInput, BillInput, BillUpdateInput, PropertyInput, RateInput, TenantInput
 
 
 app = FastAPI(title="MeterMate API", version="2.0.0")
@@ -259,6 +259,68 @@ def settle_bill(bill_id: str, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(bill)
     return bill_json(bill)
+
+
+@app.patch("/api/bills/{bill_id}")
+def update_bill(bill_id: str, payload: BillUpdateInput, db: Session = Depends(get_db)):
+    bill = db.get(Bill, bill_id)
+    if bill is None:
+        raise HTTPException(status_code=404, detail="Bill not found.")
+    if bill.status != "Outstanding":
+        raise HTTPException(status_code=409, detail="Only an outstanding bill can be edited.")
+    if payload.present < payload.previous:
+        raise HTTPException(status_code=422, detail="The present meter reading cannot be lower than the previous reading.")
+
+    units = q2(payload.present - payload.previous)
+    energy_charge = q2(units * Decimal(bill.rate))
+    previous_due = q2(payload.due)
+    extra_charge = q2(payload.extra_charge)
+    total = q2(energy_charge + previous_due + extra_charge)
+
+    bill.bill_date = payload.date
+    bill.previous = q2(payload.previous)
+    bill.present = q2(payload.present)
+    bill.units = units
+    bill.energy_charge = energy_charge
+    bill.previous_due = previous_due
+    bill.extra_charge = extra_charge
+    bill.extra_charge_note = payload.extra_charge_note
+    bill.total = total
+
+    tenant = db.get(Tenant, bill.tenant_id) if bill.tenant_id else None
+    if tenant is not None:
+        tenant.last_reading = q2(payload.present)
+        tenant.outstanding_due = total
+    db.commit()
+    db.refresh(bill)
+    return bill_json(bill)
+
+
+@app.delete("/api/bills/{bill_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_bill(bill_id: str, db: Session = Depends(get_db)):
+    bill = db.get(Bill, bill_id)
+    if bill is None:
+        raise HTTPException(status_code=404, detail="Bill not found.")
+    tenant = db.get(Tenant, bill.tenant_id) if bill.tenant_id else None
+    was_outstanding = bill.status == "Outstanding"
+    db.delete(bill)
+    db.flush()
+
+    if tenant is not None:
+        latest = db.scalars(
+            select(Bill).where(Bill.tenant_id == tenant.id).order_by(Bill.created_at.desc(), Bill.id.desc())
+        ).first()
+        tenant.last_reading = latest.present if latest is not None else tenant.start_reading
+        if was_outstanding:
+            if latest is not None and latest.status == "Carried forward":
+                latest.status = "Outstanding"
+                tenant.outstanding_due = latest.total
+            elif latest is not None and latest.status == "Outstanding":
+                tenant.outstanding_due = latest.total
+            else:
+                tenant.outstanding_due = Decimal("0.00")
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @app.get("/api/backup")

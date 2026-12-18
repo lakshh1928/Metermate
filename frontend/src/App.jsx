@@ -93,20 +93,22 @@ function TenantForm({ tenant, properties, propertyId, onSave, onDelete, onCancel
   </form>;
 }
 
-function BillForm({ tenants, rate, preferredTenantId, onSave, onCancel, busy }) {
-  const [tenantId, setTenantId] = useState(preferredTenantId || tenants[0]?.id || "");
+function BillForm({ tenants, rate, preferredTenantId, bill, onSave, onDelete, onCancel, busy }) {
+  const editing = Boolean(bill);
+  const [tenantId, setTenantId] = useState(bill?.tenantId || preferredTenantId || tenants[0]?.id || "");
   const selectedTenant = tenants.find((tenant) => tenant.id === tenantId) || tenants[0];
-  const [previous, setPrevious] = useState(Number(selectedTenant?.lastReading ?? selectedTenant?.startReading ?? 0));
-  const [present, setPresent] = useState(Number(selectedTenant?.lastReading ?? selectedTenant?.startReading ?? 0));
-  const [due, setDue] = useState(Number(selectedTenant?.outstandingDue || 0));
-  const [extraCharge, setExtraCharge] = useState(0);
-  const [extraChargeNote, setExtraChargeNote] = useState("");
-  const [date, setDate] = useState(localISODate());
+  const effectiveRate = editing ? Number(bill.rate) : Number(rate);
+  const [previous, setPrevious] = useState(editing ? Number(bill.previous) : Number(selectedTenant?.lastReading ?? selectedTenant?.startReading ?? 0));
+  const [present, setPresent] = useState(editing ? Number(bill.present) : Number(selectedTenant?.lastReading ?? selectedTenant?.startReading ?? 0));
+  const [due, setDue] = useState(editing ? Number(bill.previousDue || 0) : Number(selectedTenant?.outstandingDue || 0));
+  const [extraCharge, setExtraCharge] = useState(editing ? Number(bill.extraCharge || 0) : 0);
+  const [extraChargeNote, setExtraChargeNote] = useState(editing ? (bill.extraChargeNote || "") : "");
+  const [date, setDate] = useState(editing ? bill.date : localISODate());
   const [error, setError] = useState("");
   const calculation = useMemo(() => {
-    try { return { value: calculateBill({ previous, current: present, rate, due, extra: extraCharge }), error: "" }; }
+    try { return { value: calculateBill({ previous, current: present, rate: effectiveRate, due, extra: extraCharge }), error: "" }; }
     catch (exception) { return { value: null, error: exception.message }; }
-  }, [previous, present, rate, due, extraCharge]);
+  }, [previous, present, effectiveRate, due, extraCharge]);
   const chooseTenant = (value) => {
     setTenantId(value);
     const item = tenants.find((tenant) => tenant.id === value);
@@ -117,21 +119,26 @@ function BillForm({ tenants, rate, preferredTenantId, onSave, onCancel, busy }) 
     event.preventDefault();
     if (!calculation.value) { setError(calculation.error); return; }
     setError("");
-    await onSave({ tenantId, date, previous, present, due, extraCharge: Number(extraCharge || 0), extraChargeNote: extraChargeNote.trim() });
+    const payload = { date, previous: Number(previous), present: Number(present), due: Number(due || 0), extraCharge: Number(extraCharge || 0), extraChargeNote: extraChargeNote.trim() };
+    await onSave(editing ? payload : { tenantId, ...payload });
   };
   return <form onSubmit={submit}>
-    <div className="field"><label htmlFor="bill-tenant">Tenant</label><select id="bill-tenant" value={tenantId} onChange={(event) => chooseTenant(event.target.value)} required>{tenants.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} · {tenant.propertyName || "Property"}</option>)}</select></div>
-    <div className="field-grid"><div className="field"><label htmlFor="bill-date">Bill date</label><input id="bill-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div><div className="field"><label htmlFor="bill-rate">Price per unit</label><input id="bill-rate" type="text" value={`${money(rate)} / unit`} disabled /><span className="field-help">Change the rate in Settings.</span></div></div>
+    {editing
+      ? <div className="field"><label htmlFor="bill-tenant-name">Tenant</label><input id="bill-tenant-name" type="text" value={`${bill.tenantName} · ${bill.propertyName}`} disabled /></div>
+      : <div className="field"><label htmlFor="bill-tenant">Tenant</label><select id="bill-tenant" value={tenantId} onChange={(event) => chooseTenant(event.target.value)} required>{tenants.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} · {tenant.propertyName || "Property"}</option>)}</select></div>}
+    <div className="field-grid"><div className="field"><label htmlFor="bill-date">Bill date</label><input id="bill-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} required /></div><div className="field"><label htmlFor="bill-rate">Price per unit</label><input id="bill-rate" type="text" value={`${money(effectiveRate)} / unit`} disabled /><span className="field-help">{editing ? "Uses the rate saved on this bill." : "Change the rate in Settings."}</span></div></div>
     <div className="field-grid"><div className="field"><label htmlFor="bill-previous">Previous meter reading</label><input id="bill-previous" type="number" min="0" step="0.01" value={previous} onChange={(event) => setPrevious(event.target.value)} required /></div><div className="field"><label htmlFor="bill-present">Present meter reading</label><input id="bill-present" type="number" min="0" step="0.01" value={present} onChange={(event) => setPresent(event.target.value)} required /></div></div>
     <div className="field-grid"><div className="field"><label htmlFor="bill-due">Previous due <span className="optional">(optional)</span></label><input id="bill-due" type="number" min="0" step="0.01" value={due} onChange={(event) => setDue(event.target.value)} /><span className="field-help">Prefilled from saved balance.</span></div><div className="field"><label htmlFor="bill-extra">Add-on / penalty <span className="optional">(optional)</span></label><input id="bill-extra" type="number" min="0" step="0.01" value={extraCharge} onChange={(event) => setExtraCharge(event.target.value)} /><span className="field-help">Late fee or extra charge.</span></div></div>
     <div className="field"><label htmlFor="bill-extra-note">Add-on reason <span className="optional">(optional)</span></label><input id="bill-extra-note" type="text" maxLength="120" placeholder="e.g. Late payment penalty, water motor fee" value={extraChargeNote} onChange={(event) => setExtraChargeNote(event.target.value)} /></div>
-    <div className={`bill-live${calculation.error ? " invalid" : ""}`}><div><span>Estimated usage charge</span><small>{calculation.value ? `${number(calculation.value.units)} units × ${money(rate)} / unit` : calculation.error}</small></div><div className="bill-live-total"><strong>{money(calculation.value?.total ?? Number(due || 0) + Number(extraCharge || 0))}</strong><small>Total payable</small></div></div>
+    <div className={`bill-live${calculation.error ? " invalid" : ""}`}><div><span>Estimated usage charge</span><small>{calculation.value ? `${number(calculation.value.units)} units × ${money(effectiveRate)} / unit` : calculation.error}</small></div><div className="bill-live-total"><strong>{money(calculation.value?.total ?? Number(due || 0) + Number(extraCharge || 0))}</strong><small>Total payable</small></div></div>
     {error ? <p className="form-error" role="alert">{error}</p> : null}
-    <div className="form-actions"><Button type="button" onClick={onCancel}>Cancel</Button><Button type="submit" variant="primary" disabled={busy || !calculation.value}>{busy ? "Saving…" : "Save & preview bill"}</Button></div>
+    <div className="form-actions split-actions">{editing ? <Button type="button" variant="danger" disabled={busy} onClick={onDelete}>Delete bill</Button> : <span />}
+      <span><Button type="button" onClick={onCancel}>Cancel</Button><Button type="submit" variant="primary" disabled={busy || !calculation.value}>{busy ? "Saving…" : editing ? "Save & preview" : "Save & preview bill"}</Button></span>
+    </div>
   </form>;
 }
 
-function BillPreview({ bill, onExport, busy }) {
+function BillPreview({ bill, onExport, onEdit, onDelete, busy }) {
   const extraCharge = Number(bill.extraCharge || 0);
   const previousDue = Number(bill.previousDue || 0);
   return <>
@@ -151,7 +158,16 @@ function BillPreview({ bill, onExport, busy }) {
       <div className="bill-total-banner"><span>Total Amount</span><strong>{money(bill.total)}</strong></div>
       <div className="bill-note">{bill.status === "Paid" ? "Payment recorded. Thank you." : "Please pay the total amount shown above."} · Generated with MeterMate.</div>
     </article>
-    <div className="preview-actions"><Button size="sm" disabled={busy} onClick={() => onExport("png")}><Download size={14} />Download image</Button><Button size="sm" variant="primary" disabled={busy} onClick={() => onExport("pdf")}><Download size={14} />Download PDF</Button></div>
+    <div className="preview-actions split-actions">
+      <span>
+        {bill.status === "Outstanding" ? <Button size="sm" disabled={busy} onClick={onEdit}><Pencil size={14} />Edit</Button> : null}
+        <Button size="sm" variant="danger" disabled={busy} onClick={onDelete}>Delete</Button>
+      </span>
+      <span>
+        <Button size="sm" disabled={busy} onClick={() => onExport("png")}><Download size={14} />Image</Button>
+        <Button size="sm" variant="primary" disabled={busy} onClick={() => onExport("pdf")}><Download size={14} />PDF</Button>
+      </span>
+    </div>
   </>;
 }
 
@@ -244,8 +260,17 @@ export default function App() {
     if (result) setModal(null);
   };
   const saveBill = async (payload) => {
-    const bill = await safely(() => api("/bills", { method: "POST", body: payload }), "Bill saved. Download a PDF or image whenever you're ready.");
+    const editingBill = modal.bill;
+    const bill = await safely(
+      () => api(editingBill ? `/bills/${encodeURIComponent(editingBill.id)}` : "/bills", { method: editingBill ? "PATCH" : "POST", body: payload }),
+      editingBill ? "Bill updated." : "Bill saved. Download a PDF or image whenever you're ready."
+    );
     if (bill) { setModal(null); setPage("bills"); setModal({ type: "billPreview", bill }); }
+  };
+  const removeBill = async (bill) => {
+    if (!window.confirm(`Delete ${bill.tenantName}'s bill of ${money(bill.total)} from ${formatDate(bill.date)}?`)) return;
+    const result = await safely(() => api(`/bills/${encodeURIComponent(bill.id)}`, { method: "DELETE" }), "Bill deleted.");
+    if (result) setModal(null);
   };
   const settleBill = async (bill) => {
     if (!window.confirm(`Mark ${bill.tenantName}'s current balance of ${money(bill.total)} as paid?`)) return;
@@ -317,7 +342,7 @@ export default function App() {
     const filtered = data.tenants.filter((tenant) => `${tenant.name} ${tenant.unit || ""} ${data.properties.find((property) => property.id === tenant.propertyId)?.name || ""}`.toLowerCase().includes(search.toLowerCase()));
     content = <>{heading("PEOPLE & METERS", "Your tenants", "Manage tenant details, meter readings and outstanding balances.", tenantAction)}<section className="panel"><div className="filter-bar"><span>{data.tenants.length} saved {data.tenants.length === 1 ? "tenant" : "tenants"}</span><label className="search-field"><Search size={14} /><input type="search" placeholder="Search tenants or properties" aria-label="Search tenants or properties" value={search} onChange={(event) => setSearch(event.target.value)} /></label></div>{data.tenants.length ? tenantRows(filtered) : <EmptyState title="No tenants added yet" text="Add a property before creating its tenant record. A tenant's latest bill keeps their meter reading up to date." action={<Button variant="primary" size="sm" disabled={!data.properties.length} onClick={() => setModal(data.properties.length ? { type: "tenant" } : { type: "property" })}><Plus size={14} />{data.properties.length ? "Add your first tenant" : "Add a property"}</Button>} />}</section></>;
   } else if (page === "bills") {
-    const billRows = data.bills.length ? <div className="table-wrap"><table className="data-table bill-history-table"><thead><tr><th>Tenant / property</th><th>Bill date</th><th>Meter usage</th><th>Total payable</th><th>Payment</th><th>Actions</th></tr></thead><tbody>{data.bills.map((bill) => <tr key={bill.id}><td><div className="table-main">{bill.tenantName}</div><div className="table-sub">{bill.propertyName}</div></td><td>{formatDate(bill.date)}</td><td>{number(bill.units)} units</td><td className="table-main">{money(bill.total)}</td><td><StatusBadge status={bill.status} /></td><td><div className="table-actions"><button className="table-action" type="button" onClick={() => openBill(bill)}>View</button>{bill.status === "Outstanding" ? <button className="table-action" type="button" onClick={() => settleBill(bill)}>Settle</button> : null}</div></td></tr>)}</tbody></table></div> : <EmptyState title="Your bill history starts here" text="Create a bill when you have a tenant and a meter reading. Every bill is saved here for reference." action={data.tenants.length ? <Button variant="primary" size="sm" onClick={() => setModal({ type: "bill" })}><Plus size={14} />Create a bill</Button> : <Button variant="primary" size="sm" onClick={() => setModal({ type: data.properties.length ? "tenant" : "property" })}><Plus size={14} />Add {data.properties.length ? "a tenant" : "a property"}</Button>} />;
+    const billRows = data.bills.length ? <div className="table-wrap"><table className="data-table bill-history-table"><thead><tr><th>Tenant / property</th><th>Bill date</th><th>Meter usage</th><th>Total payable</th><th>Payment</th><th>Actions</th></tr></thead><tbody>{data.bills.map((bill) => <tr key={bill.id}><td><div className="table-main">{bill.tenantName}</div><div className="table-sub">{bill.propertyName}</div></td><td>{formatDate(bill.date)}</td><td>{number(bill.units)} units</td><td className="table-main">{money(bill.total)}</td><td><StatusBadge status={bill.status} /></td><td><div className="table-actions"><button className="table-action" type="button" onClick={() => openBill(bill)}>View</button>{bill.status === "Outstanding" ? <button className="table-action" type="button" onClick={() => setModal({ type: "bill", bill })}>Edit</button> : null}{bill.status === "Outstanding" ? <button className="table-action" type="button" onClick={() => settleBill(bill)}>Settle</button> : null}<button className="table-action danger-action" type="button" onClick={() => removeBill(bill)}>Delete</button></div></td></tr>)}</tbody></table></div> : <EmptyState title="Your bill history starts here" text="Create a bill when you have a tenant and a meter reading. Every bill is saved here for reference." action={data.tenants.length ? <Button variant="primary" size="sm" onClick={() => setModal({ type: "bill" })}><Plus size={14} />Create a bill</Button> : <Button variant="primary" size="sm" onClick={() => setModal({ type: data.properties.length ? "tenant" : "property" })}><Plus size={14} />Add {data.properties.length ? "a tenant" : "a property"}</Button>} />;
     content = <>{heading("READINGS & RECORDS", "Bill history", "Every generated bill, along with its readings, dues and payment status.", data.tenants.length ? <Button variant="primary" onClick={() => setModal({ type: "bill" })}><Plus size={15} />Create a bill</Button> : null)}<section className="panel">{data.bills.length ? <div className="panel-header"><div><h2>All bills</h2><p>{data.bills.length} {data.bills.length === 1 ? "bill" : "bills"} saved in the MeterMate database</p></div></div> : null}{billRows}</section></>;
   } else if (page === "settings") {
     content = <>{heading("APP PREFERENCES", "Settings", "Adjust your unit rate and keep a safe copy of your records.")}
@@ -353,8 +378,8 @@ export default function App() {
     </div>
     {modal?.type === "property" ? <Modal title={modal.property ? "Edit property" : "Add a property"} description="Keep the property name, address and meter label together." onClose={() => setModal(null)}><PropertyForm property={modal.property} busy={busy} onSave={saveProperty} onDelete={() => modal.property && removeProperty(modal.property)} onCancel={() => setModal(null)} /></Modal> : null}
     {modal?.type === "tenant" ? <Modal title={modal.tenant ? "Edit tenant" : "Add a tenant"} description="Link a tenant to a property and save their current meter reading." onClose={() => setModal(null)}><TenantForm tenant={modal.tenant} properties={data.properties} propertyId={modal.propertyId} busy={busy} onSave={saveTenant} onDelete={() => modal.tenant && removeTenant(modal.tenant)} onCancel={() => setModal(null)} /></Modal> : null}
-    {modal?.type === "bill" ? <Modal title="Create an electricity bill" description="Enter the latest reading. Your current per-unit rate is applied automatically." onClose={() => setModal(null)} wide><BillForm tenants={data.tenants} rate={data.rate} preferredTenantId={modal.tenantId} busy={busy} onSave={saveBill} onCancel={() => setModal(null)} /></Modal> : null}
-    {modal?.type === "billPreview" ? <Modal title="Bill preview" description="A clear, shareable breakdown of this meter reading." onClose={() => setModal(null)} wide><BillPreview bill={modal.bill} onExport={(format) => doExport(modal.bill, format)} busy={busy} /></Modal> : null}
+    {modal?.type === "bill" ? <Modal title={modal.bill ? "Edit electricity bill" : "Create an electricity bill"} description={modal.bill ? "Fix any reading, date, or add-on amount on this bill." : "Enter the latest reading. Your current per-unit rate is applied automatically."} onClose={() => setModal(null)} wide><BillForm tenants={data.tenants} rate={data.rate} preferredTenantId={modal.tenantId} bill={modal.bill} busy={busy} onSave={saveBill} onDelete={() => modal.bill && removeBill(modal.bill)} onCancel={() => setModal(null)} /></Modal> : null}
+    {modal?.type === "billPreview" ? <Modal title="Bill preview" description="A clear, shareable breakdown of this meter reading." onClose={() => setModal(null)} wide><BillPreview bill={modal.bill} onExport={(format) => doExport(modal.bill, format)} onEdit={() => setModal({ type: "bill", bill: modal.bill })} onDelete={() => removeBill(modal.bill)} busy={busy} /></Modal> : null}
     {toast ? <div className={`toast${toast.isError ? " error" : ""}`} role={toast.isError ? "alert" : "status"}>{toast.isError ? <X size={15} /> : <Check size={15} />}{toast.message}</div> : null}
   </div>;
 }

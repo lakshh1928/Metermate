@@ -117,3 +117,25 @@ def test_invalid_backup_arithmetic_is_rejected():
     response = client.post("/api/backup/import", json={"backup": bad_backup, "strategy": "merge"})
     assert response.status_code == 422
     assert client.get("/api/bootstrap").json()["properties"] == []
+
+
+def test_edit_and_delete_outstanding_bill_restores_tenant_balance():
+    _, tenant = create_property_and_tenant()
+    first = client.post("/api/bills", json={"tenantId": tenant["id"], "date": "2026-12-05", "previous": 230, "present": 250, "due": 0}).json()
+    second = client.post("/api/bills", json={"tenantId": tenant["id"], "date": "2026-12-06", "previous": 250, "present": 300, "due": 260, "extraCharge": 20}).json()
+
+    edited = client.patch(f"/api/bills/{second['id']}", json={"date": "2026-12-06", "previous": 250, "present": 280, "due": 260, "extraCharge": 40, "extraChargeNote": "Late fee"})
+    assert edited.status_code == 200
+    assert edited.json()["units"] == 30.0
+    assert edited.json()["total"] == 690.0
+    snapshot = client.get("/api/bootstrap").json()
+    assert snapshot["tenants"][0]["lastReading"] == 280.0
+    assert snapshot["tenants"][0]["outstandingDue"] == 690.0
+
+    deleted = client.delete(f"/api/bills/{second['id']}")
+    assert deleted.status_code == 204
+    restored = client.get("/api/bootstrap").json()
+    assert restored["tenants"][0]["lastReading"] == 250.0
+    assert restored["tenants"][0]["outstandingDue"] == 260.0
+    assert restored["bills"][0]["id"] == first["id"]
+    assert restored["bills"][0]["status"] == "Outstanding"
