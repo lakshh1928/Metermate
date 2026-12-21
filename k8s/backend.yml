@@ -30,6 +30,10 @@ metadata:
   name: backend
   namespace: metermate
 spec:
+  initContainers:
+        - name: wait-for-db
+          image: busybox:1.36
+          command: ["sh", "-c", "until nc -z db 3306; do echo waiting for db; sleep 3; done"]
   selector:
     app: backend
   ports:

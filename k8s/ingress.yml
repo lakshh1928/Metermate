@@ -15,7 +15,6 @@ spec:
                 name: backend
                 port:
                   number: 8000
-        paths:
           - path: /
             pathType: Prefix
             backend:
