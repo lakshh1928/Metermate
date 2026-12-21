@@ -6,3 +6,4 @@ dist
 tests
 Dockerfile
 docker-compose.yml
+k8s/
