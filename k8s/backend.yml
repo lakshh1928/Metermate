@@ -13,6 +13,12 @@ spec:
       labels:
         app: backend
     spec:
+      initContainers:
+      - name: wait-for-db
+        image: busybox:1.36
+        command: ["sh", "-c", "until nc -z db 3306; do echo waiting for db; sleep 3; done"]
+      containers:
+      - name: backend
       containers:
       - name: backend
         image: l4ksh1928/mm-be:latest
@@ -30,12 +36,6 @@ metadata:
   name: backend
   namespace: metermate
 spec:
-  initContainers:
-      - name: wait-for-db
-        image: busybox:1.36
-        command: ["sh", "-c", "until nc -z db 3306; do echo waiting for db; sleep 3; done"]
-      containers:
-      - name: backend
   selector:
     app: backend
   ports:
