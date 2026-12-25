@@ -1,0 +1,36 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cronjob-metermate
+  namespace: metermate
+spec:
+  suspend: true
+  schedule: "0 2  * * *"
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: mysql-backup
+              image: mysql:8.0-debian
+              command:
+                - sh
+                - -c
+                - mysqldump --no-tablespaces -h db -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" | gzip > /backups/backup-$(date +%F-%H%M).sql.gz && find /backups -name '*.sql.gz' -mtime +7 -delete
+              envFrom:
+                - configMapRef:
+                    name: metermate-configmap
+                - secretRef:
+                    name: metermate-secret
+              volumeMounts:
+                - name: backup-dir
+                  mountPath: /backups
+          volumes:
+            - name: backup-dir
+              hostPath:
+                path: /var/backups/metermate
+                type: DirectoryOrCreate
+    
