@@ -22,7 +22,7 @@ Browser / Phone
 ## DevOps Roadmap
 
 - [x] **Phase 1: Containerization & Local Production Stack** (Docker, Multi-stage builds, Nginx reverse proxy, Healthchecks, Secret hygiene)
-- [ ] **Phase 2: Kubernetes Deployment (`k3s`)** (Deployments, StatefulSet/PVC for MySQL, ConfigMap/Secrets, Alembic Migration Job, Ingress, Probes)
+- [x] **Phase 2: Kubernetes Deployment (`k3s`)** (Namespace, ConfigMap/Secrets, Retain StorageClass & PVC, MySQL StatefulSet, Backend/Frontend Deployments, `initContainers`, Traefik Ingress, Backup CronJob template)
 - [ ] **Phase 3: CI/CD Pipeline (GitHub Actions)** (Automated tests, Dockerfile linting, Trivy vulnerability scans, GHCR image publishing, auto-deploy)
 - [ ] **Phase 4: Infrastructure as Code (Terraform)** (Cloud VM / managed DB & networking provisioning)
 - [ ] **Phase 5: Observability & TLS** (Prometheus + Grafana metrics, structured logs, HTTPS via Let's Encrypt)
@@ -84,4 +84,52 @@ Browser / Phone
 4. **Run automated tests:**
    ```bash
    node --test tests/billing.test.mjs
+   ```
+
+---
+
+## Phase 2: Kubernetes Deployment (`k3s`) (Completed)
+
+Deployed on a resource-constrained Ubuntu server (`k3s`, ~1.8 GB RAM) using Docker Hub images (`l4ksh1928/mm-fe:latest`, `l4ksh1928/mm-be:latest`).
+
+### What Was Implemented
+1. **Isolation & Configuration (`k8s/namespace.yml`, `k8s/configmap.yml`, `k8s/secret-example`)**:
+   - Dedicated `metermate` namespace.
+   - Non-sensitive MySQL variables in `metermate-configmap`; sensitive credentials (`MYSQL_PASSWORD`, `DATABASE_URL`) in gitignored `k8s/secret.yml` with `k8s/secret-example` as a sanitized template.
+2. **Persistent Database & Data Protection (`k8s/storageclass.yml`, `k8s/pvc.yml`, `k8s/db.yml`)**:
+   - Custom `StorageClass` (`metermate-storage`) using `rancher.io/local-path` with `reclaimPolicy: Retain` so data survives accidental PVC deletion.
+   - `1Gi` `PersistentVolumeClaim` (`metermate-pvc`) mounted at `/var/lib/mysql`.
+   - `StatefulSet` (`db`) + headless `Service` (`db:3306`), `--performance-schema=OFF` and `512Mi` memory limit for low-RAM efficiency, and `mysqladmin ping` `readinessProbe`.
+   - Daily `mysqldump` backup `CronJob` template (`k8s/bckup-cronjob.yml.example`).
+3. **Application & Routing (`k8s/backend.yml`, `k8s/frontend.yml`, `k8s/ingress.yml`)**:
+   - Backend `Deployment` + `ClusterIP` `Service` (`backend:8000`) with a `busybox:1.36` `initContainer` (`wait-for-db`) polling `nc -z db 3306` before FastAPI/Alembic starts.
+   - Frontend `Deployment` + `ClusterIP` `Service` (`nginx:80`).
+   - Traefik `Ingress` (`metermate-ingress`) routing `/api` directly to `backend:8000` and `/` to `nginx:80`.
+
+### Key Issues Diagnosed & Resolved
+1. **Backend Startup Crash / Init Deadlock**:
+   - *Cause:* Simultaneous pod startup caused Alembic to run before MySQL booted; placing `wait-for-db` on `db` caused a self-wait deadlock.
+   - *Fix:* Placed `initContainers: wait-for-db` inside `k8s/backend.yml` so `backend` waits cleanly for `db:3306`.
+2. **504 Gateway Timeout After Service Recreation**:
+   - *Cause:* Nginx caches `upstream backend:8000` DNS once at startup; recreating `service/backend` changed its ClusterIP while Nginx kept calling the dead IP.
+   - *Fix:* Configured Traefik `Ingress` (`k8s/ingress.yml`) to route `/api` directly to `backend:8000` using live Kubernetes Endpoints.
+
+### Quick Start (Kubernetes / `k3s`)
+
+1. **Create the Secret from the template:**
+   ```bash
+   cp k8s/secret-example k8s/secret.yml
+   # Edit k8s/secret.yml with your real MYSQL_PASSWORD and DATABASE_URL
+   ```
+
+2. **Apply the namespace first, then the remaining manifests:**
+   ```bash
+   kubectl apply -f k8s/namespace.yml
+   kubectl apply -f k8s/
+   ```
+
+3. **Verify pods and health:**
+   ```bash
+   kubectl get pods,svc,ingress -n metermate
+   curl -i http://localhost/api/health
    ```
