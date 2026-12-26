@@ -1,22 +1,74 @@
-#!/bin/bash
-set -e
+name: Build & Deploy
 
-echo "=== Disk usage BEFORE ==="
-df -h /
+on:
+  push:
+    branches:
+      - main
 
-echo "=== Cleaning Docker (containers, dangling images, build cache) ==="
-docker container prune -f
-docker image prune -f
-docker builder prune -af
-# Note: intentionally NOT using --volumes so mysql_data is never deleted
+env:
+  IMG_TAG: ${{ github.sha }}
 
-echo "=== Cleaning unused k3s/containerd images ==="
-sudo k3s crictl rmi --prune
+jobs:
+  Test:
+    runs-on: ubuntu-latest
+    steps:
+     - name: checkout code
+       uses: actions/checkout@v4
 
-echo "=== Cleaning Ubuntu apt cache & old logs (keeping last 3 days) ==="
-sudo apt-get autoremove -y
-sudo apt-get clean
-sudo journalctl --vacuum-time=3d
+     - name: Setup Node.js
+       uses: actions/setup-node@v4
+       with:
+          node-version: "22"
 
-echo "=== Disk usage AFTER ==="
-df -h /
+     - name: Run Test 
+       run: node --test tests/billing.test.mjs
+
+     - name: Setup python 
+       uses: actions/setup-python@v5 
+       with: 
+        python-version: "3.12"
+       
+     - name: Testing backend 
+       run: |
+          pip install -r backend/requirements-dev.txt
+          pytest backend/tests/test_api.py 
+     
+  Build: 
+    runs-on: ubuntu-latest
+    needs: Test
+    steps:
+     - name: checkout code
+       uses: actions/checkout@v4
+
+     - name: Login Docker
+       uses: docker/login-action@v3
+       with: 
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
+     
+     - name: Build images
+       run: |
+          docker build -t l4ksh1928/mm-be:$IMG_TAG ./backend
+          docker build -t l4ksh1928/mm-fe:$IMG_TAG .
+
+     - name: Push images
+       run: |
+        docker push l4ksh1928/mm-be:$IMG_TAG
+        docker push l4ksh1928/mm-fe:$IMG_TAG
+
+  Deploy:
+    runs-on: self-hosted
+    needs: Build
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy to Kubernetes
+        run: |
+          export KUBECONFIG=$HOME/.kube/config
+          kubectl apply -f k8s/namespace.yml
+          kubectl apply -f k8s/
+          kubectl set image deployment/metermate-backend backend=l4ksh1928/mm-be:$IMG_TAG -n metermate
+          kubectl set image deployment/metermate-nginx nginx=l4ksh1928/mm-fe:$IMG_TAG -n metermate
+          kubectl rollout status deployment/metermate-backend -n metermate
+          kubectl rollout status deployment/metermate-nginx -n metermate
