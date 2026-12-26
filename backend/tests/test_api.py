@@ -16,6 +16,16 @@ client = TestClient(app)
 def setup_function():
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    client.headers.clear()
+    res = client.post("/api/auth/register", json={"name": "Owner One", "email": "owner1@example.com", "password": "password123"})
+    assert res.status_code == 201
+    client.headers["Authorization"] = f"Bearer {res.json()['token']}"
+
+
+def auth_headers(name: str, email: str, password: str = "password123") -> dict:
+    res = client.post("/api/auth/register", json={"name": name, "email": email, "password": password})
+    assert res.status_code == 201
+    return {"Authorization": f"Bearer {res.json()['token']}"}
 
 
 def create_property_and_tenant():
@@ -30,6 +40,16 @@ def create_property_and_tenant():
 def test_health_and_default_rate():
     assert client.get("/api/health").json() == {"status": "ok", "database": "connected"}
     assert client.get("/api/bootstrap").json()["rate"] == 13.0
+
+
+def test_requires_auth_and_isolates_user_workspaces():
+    anon = TestClient(app)
+    assert anon.get("/api/bootstrap").status_code == 401
+
+    prop, _ = create_property_and_tenant()
+    other_headers = auth_headers("Owner Two", "owner2@example.com")
+    assert client.get("/api/bootstrap", headers=other_headers).json()["properties"] == []
+    assert client.patch(f"/api/properties/{prop['id']}", headers=other_headers, json={"name": "Stolen"}).status_code == 404
 
 
 def test_billing_rounding_due_carry_forward_and_settlement():
@@ -59,7 +79,27 @@ def test_billing_rounding_due_carry_forward_and_settlement():
     settled = client.post(f"/api/bills/{second['id']}/settle")
     assert settled.status_code == 200
     assert settled.json()["status"] == "Paid"
+    assert settled.json()["paidAmount"] == 1231.25
     assert client.get("/api/bootstrap").json()["tenants"][0]["outstandingDue"] == 0
+
+
+def test_partial_settlement_leaves_remainder_in_outstanding_due():
+    _, tenant = create_property_and_tenant()
+    bill = client.post("/api/bills", json={"tenantId": tenant["id"], "date": "2026-12-05", "previous": 230, "present": 330, "due": 0}).json()
+    assert bill["total"] == 1300.0
+
+    half = client.post(f"/api/bills/{bill['id']}/settle", json={"mode": "partial", "paidAmount": 500})
+    assert half.status_code == 200
+    assert half.json()["status"] == "Partially paid"
+    assert half.json()["paidAmount"] == 500.0
+    assert half.json()["remainingDue"] == 800.0
+    assert client.get("/api/bootstrap").json()["tenants"][0]["outstandingDue"] == 800.0
+
+    rest = client.post(f"/api/bills/{bill['id']}/settle", json={"mode": "full"})
+    assert rest.status_code == 200
+    assert rest.json()["status"] == "Paid"
+    assert rest.json()["paidAmount"] == 1300.0
+    assert client.get("/api/bootstrap").json()["tenants"][0]["outstandingDue"] == 0.0
 
 
 def test_rejects_lower_meter_reading_and_negative_values():
@@ -99,7 +139,7 @@ def test_backup_round_trip_and_replacement_requires_explicit_confirmation():
 def test_bootstrap_shaped_browser_backup_with_property_name_is_accepted():
     create_property_and_tenant()
     snapshot = client.get("/api/bootstrap").json()
-    browser_backup = {"version": 1, "exportedAt": "2026-12-05T00:00:00Z", **snapshot}
+    browser_backup = {"version": 1, "exportedAt": "2026-12-05T00:00:00Z", "properties": snapshot["properties"], "tenants": snapshot["tenants"], "bills": snapshot["bills"], "rate": snapshot["rate"]}
     assert browser_backup["tenants"][0]["propertyName"] == "Maple Residency"
 
     response = client.post("/api/backup/import", json={"backup": browser_backup, "strategy": "merge"})

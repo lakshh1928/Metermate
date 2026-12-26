@@ -26,9 +26,11 @@ function fitText(context, text, maxWidth, startSize, weight = "700") {
 function billCanvas(bill) {
   const extraCharge = Number(bill.extraCharge || 0);
   const previousDue = Number(bill.previousDue || 0);
+  const paidAmount = Number(bill.paidAmount || 0);
   const hasExtra = extraCharge > 0;
   const hasDue = previousDue > 0;
-  const extraRows = (hasDue ? 1 : 0) + (hasExtra ? 1 : 0);
+  const hasPartialPaid = paidAmount > 0 && bill.status === "Partially paid";
+  const extraRows = (hasDue ? 1 : 0) + (hasExtra ? 1 : 0) + (hasPartialPaid ? 1 : 0);
 
   const width = 960;
   const height = 1040 + extraRows * 84;
@@ -182,20 +184,29 @@ function billCanvas(bill) {
     );
   }
 
+  if (hasPartialPaid) {
+    drawChargeRow("− Paid so far", "Partial payment received", paidAmount);
+  }
+
   // Total Amount box
+  const remaining = hasPartialPaid ? Math.max(0, Number(bill.total || 0) - paidAmount) : Number(bill.total || 0);
   const totalY = rowY + 24;
   roundedRect(ctx, left, totalY, right - left, 130, 20, "#1d1e1a");
   ctx.fillStyle = "#b8b9b0";
   ctx.font = '700 20px "DM Sans", Arial, sans-serif';
-  ctx.fillText("TOTAL AMOUNT", left + 30, totalY + 54);
+  ctx.fillText(hasPartialPaid ? "BALANCE DUE" : "TOTAL AMOUNT", left + 30, totalY + 54);
   ctx.fillStyle = "#8d8e86";
   ctx.font = '500 18px "DM Sans", Arial, sans-serif';
-  ctx.fillText(bill.status === "Paid" ? "Paid in full" : "Payable amount", left + 30, totalY + 90);
+  ctx.fillText(
+    bill.status === "Paid" ? "Paid in full" : hasPartialPaid ? `Out of ${money(bill.total)} total` : "Payable amount",
+    left + 30,
+    totalY + 90
+  );
 
   ctx.textAlign = "right";
   ctx.fillStyle = "#ffffff";
   ctx.font = '800 48px "Manrope", Arial, sans-serif';
-  ctx.fillText(money(bill.total), right - 30, totalY + 84);
+  ctx.fillText(money(remaining), right - 30, totalY + 84);
   ctx.textAlign = "left";
 
   ctx.fillStyle = "#85867e";

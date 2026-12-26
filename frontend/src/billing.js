@@ -21,7 +21,7 @@ export function isValidBackup(value) {
   const validTenants = value.tenants.every((tenant) => hasIdAndName(tenant) && propertyIds.has(tenant.propertyId) && isAmount(tenant.startReading) && isAmount(tenant.lastReading) && isAmount(tenant.outstandingDue));
   if (!validTenants || new Set(value.tenants.map((tenant) => tenant.id)).size !== value.tenants.length) return false;
   return value.bills.every((bill) => {
-    if (!isRecord(bill) || typeof bill.id !== "string" || !bill.id || typeof bill.tenantId !== "string" || !bill.tenantId || typeof bill.tenantName !== "string" || !bill.tenantName.trim() || typeof bill.propertyId !== "string" || !bill.propertyId || typeof bill.propertyName !== "string" || !bill.propertyName.trim() || !isBillDate(bill.date) || !["Outstanding", "Paid", "Carried forward"].includes(bill.status)) return false;
+    if (!isRecord(bill) || typeof bill.id !== "string" || !bill.id || typeof bill.tenantId !== "string" || !bill.tenantId || typeof bill.tenantName !== "string" || !bill.tenantName.trim() || typeof bill.propertyId !== "string" || !bill.propertyId || typeof bill.propertyName !== "string" || !bill.propertyName.trim() || !isBillDate(bill.date) || !["Outstanding", "Partially paid", "Paid", "Carried forward"].includes(bill.status)) return false;
     const extraCharge = bill.extraCharge ?? 0;
     const amounts = [bill.previous, bill.present, bill.rate, bill.units, bill.energyCharge, bill.previousDue, extraCharge, bill.total];
     if (!amounts.every(isAmount) || bill.present < bill.previous) return false;

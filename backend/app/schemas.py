@@ -19,6 +19,30 @@ class InputModel(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True, str_strip_whitespace=True)
 
 
+class RegisterInput(InputModel):
+    name: str = Field(min_length=1, max_length=70)
+    email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=6, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        cleaned = value.strip().lower()
+        if "@" not in cleaned or "." not in cleaned.split("@", 1)[1]:
+            raise ValueError("Enter a valid email address.")
+        return cleaned
+
+
+class LoginInput(InputModel):
+    email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
 class PropertyInput(InputModel):
     name: str = Field(min_length=1, max_length=70)
     address: str = Field(default="", max_length=130)
@@ -54,6 +78,11 @@ class BillUpdateInput(InputModel):
     due: Amount = Decimal("0")
     extra_charge: Amount = Field(default=Decimal("0"), alias="extraCharge")
     extra_charge_note: str = Field(default="", alias="extraChargeNote", max_length=120)
+
+
+class BillSettleInput(InputModel):
+    mode: Literal["full", "partial"] = "full"
+    paid_amount: Amount | None = Field(default=None, alias="paidAmount")
 
 
 class BackupProperty(InputModel):
@@ -94,7 +123,8 @@ class BackupBill(InputModel):
     extra_charge: Amount = Field(default=Decimal("0"), alias="extraCharge")
     extra_charge_note: str = Field(default="", alias="extraChargeNote", max_length=120)
     total: Money
-    status: Literal["Outstanding", "Paid", "Carried forward"]
+    paid_amount: Amount = Field(default=Decimal("0"), alias="paidAmount")
+    status: Literal["Outstanding", "Partially paid", "Paid", "Carried forward"]
     created_at: datetime | None = Field(default=None, alias="createdAt")
 
     @model_validator(mode="after")
