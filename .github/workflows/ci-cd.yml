@@ -70,6 +70,10 @@ jobs:
         run: |
           export KUBECONFIG=$HOME/.kube/config
           kubectl apply -f k8s/namespace.yml
+          kubectl create secret generic metermate-secret -n metermate \
+          --from-literal=MYSQL_PASSWORD="${{ secrets.MYSQL_PASSWORD }}" \
+          --from-literal=DATABASE_URL="${{ secrets.DATABASE_URL }}" \
+          --dry-run=client -o yaml | kubectl apply -f -
           kubectl apply -f k8s/
           kubectl set image deployment/metermate-backend backend=l4ksh1928/mm-be:$IMG_TAG -n metermate
           kubectl set image deployment/metermate-nginx nginx=l4ksh1928/mm-fe:$IMG_TAG -n metermate
