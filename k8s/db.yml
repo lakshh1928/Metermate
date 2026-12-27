@@ -40,8 +40,8 @@ spec:
                 name: metermate-secret
           readinessProbe:
             exec:
-              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -u$MYSQL_USER -p$MYSQL_PASSWORD --silent"]
-            initialDelaySeconds: 20
+             command: ["sh", "-c", "MYSQL_PWD=\"$MYSQL_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u\"$MYSQL_USER\" --silent"]
+             initialDelaySeconds: 20
             periodSeconds: 5
             failureThreshold: 12
           resources:
