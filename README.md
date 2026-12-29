@@ -169,3 +169,4 @@ Automated end-to-end pipeline in `.github/workflows/ci-cd.yml` triggered on push
 - **Multi-user Authentication:** Account registration/login (`scrypt` password hashing + session tokens) isolating properties, tenants, bills, and rates per user.
 - **Full & Partial Bill Settlement:** Record full or custom partial payments; unpaid remainders automatically carry into `Previous due` on the next bill.
 - **Tenant Profile & Bill Management:** Per-tenant bill history view, add-on/penalty charges (Alembic migrations `0002` & `0003`), bill edit/delete with balance rollback, mobile-responsive UI, and readable PNG/PDF slip export.
+
