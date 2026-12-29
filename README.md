@@ -23,7 +23,7 @@ Browser / Phone
 
 - [x] **Phase 1: Containerization & Local Production Stack** (Docker, Multi-stage builds, Nginx reverse proxy, Healthchecks, Secret hygiene)
 - [x] **Phase 2: Kubernetes Deployment (`k3s`)** (Namespace, ConfigMap/Secrets, Retain StorageClass & PVC, MySQL StatefulSet, Backend/Frontend Deployments, `initContainers`, Traefik Ingress, Backup CronJob template)
-- [ ] **Phase 3: CI/CD Pipeline (GitHub Actions)** (Automated tests, Dockerfile linting, Trivy vulnerability scans, GHCR image publishing, auto-deploy)
+- [x] **Phase 3: CI/CD Pipeline (GitHub Actions)** (Automated frontend & backend tests, Docker Hub commit-SHA image builds, CI-injected K8s Secrets, `self-hosted` rolling deploy to `k3s`)
 - [ ] **Phase 4: Infrastructure as Code (Terraform)** (Cloud VM / managed DB & networking provisioning)
 - [ ] **Phase 5: Observability & TLS** (Prometheus + Grafana metrics, structured logs, HTTPS via Let's Encrypt)
 
@@ -133,3 +133,39 @@ Deployed on a resource-constrained Ubuntu server (`k3s`, ~1.8 GB RAM) using Dock
    kubectl get pods,svc,ingress -n metermate
    curl -i http://localhost/api/health
    ```
+
+---
+
+## Phase 3: CI/CD Pipeline (GitHub Actions) (Completed)
+
+Automated end-to-end pipeline in `.github/workflows/ci-cd.yml` triggered on pushes to `main` (ignoring `*.md` and `docs/**` via `paths-ignore`).
+
+### What Was Implemented
+1. **Job 1 — `Test` (`ubuntu-latest`)**:
+   - Runs Node.js frontend unit tests (`node --test tests/billing.test.mjs`).
+   - Installs backend dependencies (`backend/requirements-dev.txt`) and runs FastAPI/SQLAlchemy integration tests (`pytest backend/tests/test_api.py`).
+2. **Job 2 — `Build` (`ubuntu-latest`, `needs: Test`)**:
+   - Authenticates to Docker Hub via GitHub Secrets (`DOCKER_USERNAME`, `DOCKER_PASSWORD`).
+   - Builds and pushes immutable commit-SHA tagged images (`l4ksh1928/mm-be:${{ github.sha }}`, `l4ksh1928/mm-fe:${{ github.sha }}`) on GitHub's cloud runner to save RAM on the Ubuntu home server.
+3. **Job 3 — `Deploy` (`self-hosted`, `needs: Build`)**:
+   - Applies Kubernetes manifests (`k8s/namespace.yml`, then `k8s/`).
+   - Injects `metermate-secret` idempotently from GitHub Secrets (`MYSQL_PASSWORD`, `DATABASE_URL`) using `--dry-run=client -o yaml | kubectl apply -f -` (zero secrets stored in Git).
+   - Updates `metermate-backend` and `metermate-nginx` with `kubectl set image` and verifies rollout completion via `kubectl rollout status`.
+4. **Server Maintenance (`clean.sh`)**:
+   - Safe disk cleanup script pruning unused Docker build cache, unused `k3s` images (`k3s crictl rmi --prune`), and old system logs without deleting database volumes.
+
+### Key Issues Diagnosed & Resolved
+1. **Backend Test Path Error (`requirements-dev.txt`)**:
+   - *Cause:* `-r ../requirements.txt` resolved relative to `backend/` (pointing to repo root) when invoked from root.
+   - *Fix:* Updated to `-r requirements.txt`.
+2. **MySQL Readiness Probe & Credential Mismatch**:
+   - *Cause:* Unquoted `-p$MYSQL_PASSWORD` in `k8s/db.yml` triggered `Enter password:` on special/whitespace characters, and an extra character in a GitHub Secret caused `Access denied (1045)`.
+   - *Fix:* Switched readiness check to `MYSQL_PWD="$MYSQL_PASSWORD" mysqladmin ping` and aligned `MYSQL_PASSWORD` and `DATABASE_URL` secrets.
+3. **Immutable PVC `StorageClassName` Conflict**:
+   - *Cause:* Existing `local-path` PVC could not be patched in-place to `metermate-storage`.
+   - *Fix:* Recreated the PVC once under `metermate-storage` (`Retain`).
+
+### Application Features Shipped & Verified Through CI/CD
+- **Multi-user Authentication:** Account registration/login (`scrypt` password hashing + session tokens) isolating properties, tenants, bills, and rates per user.
+- **Full & Partial Bill Settlement:** Record full or custom partial payments; unpaid remainders automatically carry into `Previous due` on the next bill.
+- **Tenant Profile & Bill Management:** Per-tenant bill history view, add-on/penalty charges (Alembic migrations `0002` & `0003`), bill edit/delete with balance rollback, mobile-responsive UI, and readable PNG/PDF slip export.
